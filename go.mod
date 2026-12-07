@@ -1,13 +1,13 @@
 module github.com/sylabs/oci-tools
 
-go 1.25.7
+go 1.27.0
 
 require (
 	github.com/containerd/platforms v0.2.1
 	github.com/google/go-containerregistry v0.22.1
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/sebdah/goldie/v2 v2.8.0
-	github.com/sigstore/cosign/v2 v2.6.5
+	github.com/sigstore/cosign/v2 v2.6.6
 	github.com/sylabs/sif/v2 v2.24.2
 )
 
