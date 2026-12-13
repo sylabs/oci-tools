@@ -232,8 +232,10 @@ func squash(img v1.Image, s layerSelector, w io.Writer) error {
 		return fmt.Errorf("selecting layers: %w", err)
 	}
 
+	// Do not defer tw.Close(). If a layer fails after a complete entry, Close
+	// can still write the tar trailer. A tar reader would then see EOF before
+	// the pipe can report the layer error.
 	tw := tar.NewWriter(w)
-	defer tw.Close()
 
 	is := imageState{
 		tw:             tw,
@@ -269,7 +271,7 @@ func squash(img v1.Image, s layerSelector, w io.Writer) error {
 		}
 	}
 
-	return nil
+	return tw.Close()
 }
 
 // squashSelected replaces the layers selected by s in the base image with a single, squashed
@@ -302,4 +304,10 @@ func Squash(base v1.Image) (v1.Image, error) {
 // with a single, squashed layer.
 func SquashSubset(base v1.Image, start, end int) (v1.Image, error) {
 	return squashSelected(base, rangeLayerSelector(start, end))
+}
+
+// SquashTo writes the merged filesystem as an uncompressed tar stream.
+// Discard the output if SquashTo returns an error.
+func SquashTo(img v1.Image, w io.Writer) error {
+	return squash(img, nil, w)
 }
