@@ -232,6 +232,9 @@ func squash(img v1.Image, s layerSelector, w io.Writer) error {
 		return fmt.Errorf("selecting layers: %w", err)
 	}
 
+	// Do not defer tw.Close(). If a layer fails after a complete entry, Close
+	// can still write the tar trailer. A tar reader would then see EOF before
+	// the pipe can report the layer error.
 	tw := tar.NewWriter(w)
 
 	is := imageState{

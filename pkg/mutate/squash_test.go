@@ -5,6 +5,7 @@
 package mutate
 
 import (
+	"archive/tar"
 	"bytes"
 	"errors"
 	"io"
@@ -12,6 +13,9 @@ import (
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
+	crmutate "github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/sebdah/goldie/v2"
 )
 
@@ -112,5 +116,56 @@ func TestSquashToTrailerError(t *testing.T) {
 	}
 	if err := SquashTo(empty.Image, pw); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("want closed pipe writing tar trailer, got %v", err)
+	}
+}
+
+func TestSquashStreamAfterCompleteEntry(t *testing.T) {
+	// Squash visits the upper layer first. Its complete entry lets a reader
+	// distinguish a clean end of archive from an error in the lower layer.
+	var upper bytes.Buffer
+	tw := tar.NewWriter(&upper)
+	if err := tw.WriteHeader(&tar.Header{Name: "upper"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name  string
+		lower []byte
+		want  error
+	}{
+		{"Valid", make([]byte, 1024), io.EOF},
+		{"InvalidHeader", bytes.Repeat([]byte{1}, 1024), tar.ErrHeader},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			img, err := crmutate.AppendLayers(empty.Image,
+				static.NewLayer(tt.lower, types.OCIUncompressedLayer),
+				static.NewLayer(upper.Bytes(), types.OCIUncompressedLayer),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			pr, pw := io.Pipe()
+			defer pr.Close()
+
+			go func() {
+				pw.CloseWithError(squash(img, nil, pw))
+			}()
+
+			tr := tar.NewReader(pr)
+			hdr, err := tr.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if hdr.Name != "upper" {
+				t.Fatalf("first entry = %q, want upper", hdr.Name)
+			}
+			if _, err := tr.Next(); !errors.Is(err, tt.want) {
+				t.Fatalf("reading past upper layer: got %v, want %v", err, tt.want)
+			}
+		})
 	}
 }
