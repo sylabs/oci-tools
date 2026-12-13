@@ -8,12 +8,10 @@ import (
 	"bytes"
 	"errors"
 	"io"
-
 	"testing"
 
-	"github.com/google/go-containerregistry/pkg/v1/empty"
-
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/sebdah/goldie/v2"
 )
 
