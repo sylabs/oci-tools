@@ -6,7 +6,12 @@ package mutate
 
 import (
 	"bytes"
+	"errors"
+	"io"
+
 	"testing"
+
+	"github.com/google/go-containerregistry/pkg/v1/empty"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sebdah/goldie/v2"
@@ -90,6 +95,24 @@ func TestSquash(t *testing.T) {
 			)
 
 			g.Assert(t, "layer", b.Bytes())
+			if tt.s == nil {
+				b.Reset()
+				if err := SquashTo(tt.base, &b); err != nil {
+					t.Fatal(err)
+				}
+				g.Assert(t, "layer", b.Bytes())
+			}
 		})
+	}
+}
+
+func TestSquashToTrailerError(t *testing.T) {
+	// An empty image writes only the tar trailer when the writer is closed.
+	pr, pw := io.Pipe()
+	if err := pr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := SquashTo(empty.Image, pw); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("want closed pipe writing tar trailer, got %v", err)
 	}
 }
